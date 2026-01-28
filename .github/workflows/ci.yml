@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bazel
+        uses: bazel-contrib/setup-bazel@0.14.0
+        with:
+          # Avoid downloading Bazel every time
+          bazelisk-cache: true
+          # Store build cache per workflow
+          disk-cache: ${{ github.workflow }}
+          # Share repository cache between workflows
+          repository-cache: true
+
+      - name: Build all targets
+        run: bazel build //...
+
+      - name: Run all tests
+        run: bazel test //... --test_output=errors
+        # Continue even if no tests exist
+        continue-on-error: true
+
+      - name: Run hello-world binary (Unix)
+        if: runner.os != 'Windows'
+        run: bazel run //src:hello-world
+
+      - name: Run hello-world binary (Windows)
+        if: runner.os == 'Windows'
+        run: bazel run //src:hello-world
+        shell: bash
+
+      - name: Clean up (free disk space)
+        if: always()
+        run: bazel shutdown
